@@ -1,0 +1,63 @@
+  <?php
+/*
+Plugin Name: Scheduled Private Posts
+Description: Schedule a post to automatically become private at a selected date.
+Version: 1.0
+Author: Cryptoball cryptoball7@gmail.com
+*/
+
+if (!defined('ABSPATH')) exit;
+
+// Add meta box
+function spp_add_meta_box() {
+    add_meta_box(
+        'spp_meta_box',
+        'Schedule Post to Become Private',
+        'spp_meta_box_callback',
+        'post',
+        'side',
+        'default'
+    );
+}
+add_action('add_meta_boxes', 'spp_add_meta_box');
+
+// Meta box HTML
+function spp_meta_box_callback($post) {
+    $value = get_post_meta($post->ID, '_spp_private_date', true);
+    ?>
+    <label for="spp_private_date">Make Private On:</label>
+    <input type="datetime-local" id="spp_private_date" name="spp_private_date"
+        value="<?php echo esc_attr($value); ?>" style="width:100%;">
+    <?php
+}
+
+// Save meta box data
+function spp_save_meta_box($post_id) {
+    if (array_key_exists('spp_private_date', $_POST)) {
+        $date = sanitize_text_field($_POST['spp_private_date']);
+        update_post_meta($post_id, '_spp_private_date', $date);
+
+        // Clear existing scheduled event
+        wp_clear_scheduled_hook('spp_make_post_private', array($post_id));
+
+        if (!empty($date)) {
+            $timestamp = strtotime($date);
+
+            if ($timestamp && $timestamp > time()) {
+                wp_schedule_single_event($timestamp, 'spp_make_post_private', array($post_id));
+            }
+        }
+    }
+}
+add_action('save_post', 'spp_save_meta_box');
+
+// Cron job: make post private
+function spp_make_post_private_callback($post_id) {
+    if (get_post_status($post_id) !== 'private') {
+        wp_update_post(array(
+            'ID' => $post_id,
+            'post_status' => 'private'
+        ));
+    }
+}
+add_action('spp_make_post_private', 'spp_make_post_private_callback');                              
